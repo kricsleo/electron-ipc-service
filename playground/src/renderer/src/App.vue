@@ -25,13 +25,13 @@ function broadcast() {
 
 <template>
   <main>
-    <h1>service A</h1>
-    <button @click="fooA">foo</button>
-    <button @click="barA">bar</button>
+    <h1>AppService</h1>
+    <button @click="fooA">getAppVersion</button>
+    <button @click="barA">search</button>
 
     <hr>
 
-    <h1>service B</h1>
+    <h1>UtilService</h1>
     <button @click="barB">bar</button>
 
     <hr>

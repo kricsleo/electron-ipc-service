@@ -1,12 +1,10 @@
-import { app } from 'electron'
-import { createMainIpcClient, initializeIpcMainServices, IpcService, useIpcMainContext } from 'electron-ipc-service'
 import type { RendererIpcServices } from '../renderer/src/ipc'
+import { app } from 'electron'
+import { createIpcMainClient, defineMiddleware, initializeIpcMainServices, useIpcMainContext } from 'electron-ipc-service'
 
-const rendererClient = createMainIpcClient<RendererIpcServices>()
+const rendererClient = createIpcMainClient<RendererIpcServices>()
 
-class AppService extends IpcService {
-  static override readonly namespace = 'app'
-
+class AppService {
   getAppVersion() {
     return app.getVersion()
   }
@@ -24,16 +22,13 @@ class AppService extends IpcService {
   }
 }
 
-class UtilService extends IpcService {
-  static override readonly namespace = 'util'
+class UtilService {
   bar() {
-    return `${UtilService.namespace} - bar`
+    return `util - bar`
   }
 }
 
-class NotifyService extends IpcService {
-  static override readonly namespace = 'notify'
-
+class NotifyService {
   broadcast(message: string) {
     rendererClient.ui.showToast(message)
     return 'pk'
@@ -41,7 +36,18 @@ class NotifyService extends IpcService {
 }
 
 export function initialize() {
-  const services = initializeIpcMainServices([AppService, UtilService, NotifyService])
+  const services = initializeIpcMainServices({
+    app: new AppService(),
+    util: new UtilService(),
+    notify: new NotifyService(),
+  }, {
+    middleware: [
+      defineMiddleware((ctx, next) => {
+        console.warn(`[main] ${ctx.service}.${ctx.method}`, ctx.args)
+        return next()
+      }),
+    ],
+  })
 
   // Broadcast to all renderer windows after a short delay (demo)
   setTimeout(() => {

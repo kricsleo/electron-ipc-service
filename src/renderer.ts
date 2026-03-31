@@ -1,9 +1,11 @@
-import type { IpcMessage, IpcRendererClient, IpcServiceConstructor, IpcServices } from './types'
+import type { IpcMessage, IpcRendererClient, MiddlewareContext, ServicesOptions } from './types'
 import { IPC_MAIN_SERVICE_CHANNEL, IPC_MAIN_SERVICE_FN, IPC_RENDERER_SERVICE_FN } from './constants'
+import { callMiddleware } from './middleware'
 
+export { defineMiddleware } from './middleware'
 export * from './types'
 
-export function createIpcRendererClient<T extends IpcServices<any>>(): IpcRendererClient<T> {
+export function createIpcRendererClient<T>(): IpcRendererClient<T> {
   // @ts-expect-error injected by preload script
   if (!window[IPC_MAIN_SERVICE_FN]) {
     throw new Error('IPC channel is not available. Make sure to call `initializeIpcPreload()` in the preload script.')
@@ -17,12 +19,11 @@ export function createIpcRendererClient<T extends IpcServices<any>>(): IpcRender
 
       if (!serviceProxy) {
         serviceProxy = new Proxy({}, {
-          get: (_, method: string) => (...args: any[]) =>
+          get: (_, method: string) => (...args: any[]) => {
+            const message: IpcMessage = { service, method, args }
             // @ts-expect-error injected by preload script
-            window[IPC_MAIN_SERVICE_FN](
-              IPC_MAIN_SERVICE_CHANNEL,
-              { service, method, args } as IpcMessage,
-            ),
+            return window[IPC_MAIN_SERVICE_FN](IPC_MAIN_SERVICE_CHANNEL, message)
+          },
         })
         serviceCache.set(service, serviceProxy)
       }
@@ -32,33 +33,29 @@ export function createIpcRendererClient<T extends IpcServices<any>>(): IpcRender
   })
 }
 
-export function initializeIpcRendererServices<T extends readonly IpcServiceConstructor[]>(
-  Services: T,
-): IpcServices<T> {
-  const services = createIpcRendererServices(Services)
+export function initializeIpcRendererServices<T extends object>(
+  services: T,
+  options?: ServicesOptions,
+): T {
+  // @ts-expect-error injected by preload script
+  if (!window[IPC_RENDERER_SERVICE_FN]) {
+    throw new Error('IPC channel is not available. Make sure to call `initializeIpcPreload()` in the preload script.')
+  }
+
+  const middleware = options?.middleware ?? []
 
   // @ts-expect-error injected by preload script
   window[IPC_RENDERER_SERVICE_FN]((message: IpcMessage) => {
-    // @ts-expect-error service/method should exist
-    services[message.service][message.method](...message.args)
+    const middlewareContext: MiddlewareContext = {
+      service: message.service,
+      method: message.method,
+      args: message.args,
+    }
+    return callMiddleware(middlewareContext, middleware, () => {
+      // @ts-expect-error service/method should exist
+      return services[message.service][message.method](...message.args)
+    })
   })
-
-  return services
-}
-
-function createIpcRendererServices<T extends readonly IpcServiceConstructor[]>(Services: T): IpcServices<T> {
-  const services = {} as any
-
-  for (const Service of Services) {
-    const service = new Service()
-    if (!Service.namespace) {
-      throw new Error(`IpcService namespace is required.`)
-    }
-    if (services[Service.namespace]) {
-      throw new Error(`Found duplicate IpcService namespace: ${Service.namespace}`)
-    }
-    services[Service.namespace] = service
-  }
 
   return services
 }

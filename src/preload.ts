@@ -7,7 +7,8 @@ export function initializeIpcPreload(): void {
   if (process.contextIsolated) {
     contextBridge.exposeInMainWorld(IPC_MAIN_SERVICE_FN, ipcMainPreload)
     contextBridge.exposeInMainWorld(IPC_RENDERER_SERVICE_FN, ipcRendererPreload)
-  } else {
+  }
+  else {
     // @ts-expect-error window should exist in preload scripts.
     window[IPC_MAIN_SERVICE_FN] = ipcMainPreload
     // @ts-expect-error window should exist in preload scripts.

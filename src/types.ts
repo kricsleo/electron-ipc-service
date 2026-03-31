@@ -1,53 +1,40 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 
-/* @__NO_SIDE_EFFECTS__ */
-export abstract class IpcService {
-  /**
-   * TS doesn't support "abstract static" used together.
-   *
-   * @see https://github.com/microsoft/TypeScript/issues/34516
-   */
-  static readonly namespace: string
-}
-
-export interface IpcServiceConstructor {
-  new (): IpcService
-  readonly namespace: string
-}
-
-export type IpcServices<T extends readonly IpcServiceConstructor[]> = {
-  [K in T[number] as 'ANY_LITERAL_STRING' extends K['namespace']
-    ? 'ERROR_SERVICE_MUST_DECLARE_A_STATIC_READONLY_NAMESPACE_STRING'
-    : K['namespace']
-  ]: InstanceType<K>
-}
-
-export type IpcMainClient<T> = {
-  [K in keyof T]: IpcMainClientService<T[K]>
-}
-
-type IpcMainClientService<T> = {
-  [K in keyof T as T[K] extends (...args: any[]) => any
-    ? K
-    : never
-  ]:
-  T[K] extends (...args: infer Args) => any
-    ? (...args: Args) => never
-    : never
+export interface ServicesOptions {
+  middleware?: Middleware[]
 }
 
 export type IpcRendererClient<T> = {
-  [K in keyof T]: IpcRendererClientService<T[K]>
-}
-
-type IpcRendererClientService<T> = {
   [K in keyof T as T[K] extends (...args: any[]) => any
     ? K
-    : never
-  ]:
-  T[K] extends (...args: infer Args) => infer Output
+    : T[K] extends object
+      ? [keyof IpcRendererClient<T[K]>] extends [never] ? never : K
+      : never
+  ]: T[K] extends (...args: infer Args) => infer Output
     ? (...args: Args) => Promise<Awaited<Output>>
-    : never
+    : IpcRendererClient<T[K]>
+}
+
+export type IpcMainClient<T> = {
+  [K in keyof T as T[K] extends (...args: any[]) => any
+    ? K
+    : T[K] extends object
+      ? [keyof IpcMainClient<T[K]>] extends [never] ? never : K
+      : never
+  ]: T[K] extends (...args: infer Args) => any
+    ? (...args: Args) => Promise<void>
+    : IpcMainClient<T[K]>
+}
+
+export interface IpcMainContext {
+  sender: WebContents
+  event: IpcMainInvokeEvent
+}
+
+export interface MiddlewareContext {
+  service: string
+  method: string
+  args: unknown[]
 }
 
 export interface IpcMessage {
@@ -56,7 +43,6 @@ export interface IpcMessage {
   args: any[]
 }
 
-export interface IpcMainContext {
-  sender: WebContents
-  event: IpcMainInvokeEvent
-}
+export type Middleware = (context: MiddlewareContext, next: () => MaybePromise) => MaybePromise
+
+export type MaybePromise<T = unknown> = T | Promise<T>
